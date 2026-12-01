@@ -507,6 +507,9 @@
 ;; ---- RPCs -----------------------------------------------------------------
 
 (define-rpc (bootstrap : Bootstrap)
+  (domain:bootstrap))
+
+(define (domain:bootstrap)
   (gate-init!)
   (apply-tier-capacity!)
   ;; First contact with the host: this handler runs on the connection
@@ -537,9 +540,15 @@
 (define (set-current-engine-params! p) (set-box! current-params-box p))
 
 (define-rpc (list-nics : (List NicInfo))
+  (domain:list-nics))
+
+(define (domain:list-nics)
   (for/list ([nic (in-list (detect-interfaces))]) (nic->record nic)))
 
 (define-rpc (qualify [iface : String] [role : String] [reference : String] [ifaces : (List String)] : ActionResult)
+  (domain:qualify iface role reference ifaces))
+
+(define (domain:qualify iface role reference ifaces)
   (with-handlers ([exn:fail? (lambda (e) (fail-action (exn-message e)))])
     (define nics (detect-interfaces))
     (define qualification
@@ -560,6 +569,9 @@
     (ok-action qualification)))
 
 (define-rpc (engine-start [role : String] [mode : String] [iface : String] [ifaces : (List String)] : EngineStartResult)
+  (domain:engine-start role mode iface ifaces))
+
+(define (domain:engine-start role mode iface ifaces)
   (define role* (string->symbol role))
   (define mode* (string->symbol mode))
   (define iface* (if (= (string-length iface) 0) #f iface))
@@ -592,17 +604,29 @@
          (failed (or err "start failed")))]))
 
 (define-rpc (engine-stop : EngineStatus)
+  (domain:engine-stop))
+
+(define (domain:engine-stop)
   (sup-stop app-supervisor)
   (current-engine-status))
 
 (define-rpc (engine-status-now : EngineStatus)
+  (domain:engine-status-now))
+
+(define (domain:engine-status-now)
   (current-engine-status))
 
 (define-rpc (engine-check-offsets : ActionResult)
+  (domain:engine-check-offsets))
+
+(define (domain:engine-check-offsets)
   (with-handlers ([exn:fail? (lambda (e) (fail-action (exn-message e)))])
     (ok-action (sup-check-offsets app-supervisor))))
 
 (define-rpc (engine-set-reference [source : String] : ActionResult)
+  (domain:engine-set-reference source))
+
+(define (domain:engine-set-reference source)
   (define ref (string->symbol source))
   (cond
     [(not (memq ref '(system none))) (fail-action "unknown reference source")]
@@ -611,6 +635,9 @@
      (ok-action (current-engine-status))]))
 
 (define-rpc (gm-settings : GmSettings)
+  (domain:gm-settings))
+
+(define (domain:gm-settings)
   (with-handlers ([exn:fail? (lambda (e) (fail-action (exn-message e)))])
     (GmSettings (any->wire (sup-gm-settings app-supervisor)))))
 
@@ -629,6 +656,9 @@
              [priority1 : (Optional Int64)]
              [priority2 : (Optional Int64)]
              : ActionResult)
+  (domain:gm-settings-apply clock_class clock_accuracy offset_scaled_log_variance current_utc_offset leap61 leap59 current_utc_offset_valid ptp_timescale time_traceable frequency_traceable time_source priority1 priority2))
+
+(define (domain:gm-settings-apply clock_class clock_accuracy offset_scaled_log_variance current_utc_offset leap61 leap59 current_utc_offset_valid ptp_timescale time_traceable frequency_traceable time_source priority1 priority2)
   (cond
     [(not (gate-pro?)) (deny-pro (gate-check 'engine))]
     [else
@@ -653,21 +683,36 @@
      (if ok? (ok-action result) (fail-action result))]))
 
 (define-rpc (simulator-faults : Any)
+  (domain:simulator-faults))
+
+(define (domain:simulator-faults)
   (any->wire (hash-ref (sup-status app-supervisor) 'faults)))
 
 (define-rpc (capture-start [iface : String] : ActionResult)
+  (domain:capture-start iface))
+
+(define (domain:capture-start iface)
   (settings-set! 'capture-iface iface)
   (define-values (ok? err) (cm-start app-capture iface))
   (if ok? (ok-action (cm-status->record (cm-status app-capture))) (fail-action err)))
 
 (define-rpc (capture-stop : CaptureStatus)
+  (domain:capture-stop))
+
+(define (domain:capture-stop)
   (cm-stop app-capture)
   (cm-status->record (cm-status app-capture)))
 
 (define-rpc (capture-status-now : CaptureStatus)
+  (domain:capture-status-now))
+
+(define (domain:capture-status-now)
   (cm-status->record (cm-status app-capture)))
 
 (define-rpc (packets-page [limit : Int64] : PacketPage)
+  (domain:packets-page limit))
+
+(define (domain:packets-page limit)
   (define bound (if (<= 1 limit 5000) limit 200))
   (define-values (captured total) (packet-store-stats app-packets))
   (PacketPage
@@ -677,11 +722,17 @@
    total))
 
 (define-rpc (packets-clear : Bool)
+  (domain:packets-clear))
+
+(define (domain:packets-clear)
   (packet-store-clear! app-packets)
   (packets-cleared #t)
   #t)
 
 (define-rpc (pcap-import [path : String] : ActionResult)
+  (domain:pcap-import path))
+
+(define (domain:pcap-import path)
   (with-handlers ([exn:fail? (lambda (e) (fail-action (exn-message e)))])
     (define-values (frames linktype) (read-capture-file path))
     (packet-store-clear! app-packets)
@@ -699,6 +750,9 @@
 ;; Raw capture export is free scope (the authorization decision moves it
 ;; out of the legacy Pro gate); only the engineering report is gated.
 (define-rpc (pcap-export [path : String] : ActionResult)
+  (domain:pcap-export path))
+
+(define (domain:pcap-export path)
   (with-handlers ([exn:fail? (lambda (e) (fail-action (exn-message e)))])
     (define frames
       (reverse
@@ -708,6 +762,9 @@
     (ok-action (length frames))))
 
 (define-rpc (wireshark-launch [action : String] [iface : String] : ActionResult)
+  (domain:wireshark-launch action iface))
+
+(define (domain:wireshark-launch action iface)
   (cond
     [(not (member action '("live" "retained"))) (fail-action "unknown wireshark action")]
     [(not (wireshark-available?))
@@ -723,17 +780,26 @@
     [(string=? action "retained") (ok-action (open-retained-in-wireshark))]))
 
 (define-rpc (series-window [series-id : String] : SeriesWindow)
+  (domain:series-window series-id))
+
+(define (domain:series-window series-id)
   (cond
     [(string=? series-id "offset") (series-window-batch app-offset-series "offset")]
     [(string=? series-id "delay") (series-window-batch app-delay-series "delay")]
     [else (raise-arguments-error 'series-window "unknown series" "series" series-id)]))
 
 (define-rpc (series-reset : Bool)
+  (domain:series-reset))
+
+(define (domain:series-reset)
   (series-clear! app-offset-series)
   (series-clear! app-delay-series)
   #t)
 
 (define-rpc (logs : (List LogRow))
+  (domain:logs))
+
+(define (domain:logs)
   (for/list ([entry (in-list (log-snapshot app-logs #:limit 400))])
     (LogRow (optional-int (hash-ref entry 'ts 0))
             (symbol->string* (hash-ref entry 'source "app"))
@@ -741,15 +807,24 @@
             (symbol->string* (hash-ref entry 'message "")))))
 
 (define-rpc (logs-export [path : String] : ActionResult)
+  (domain:logs-export path))
+
+(define (domain:logs-export path)
   (with-handlers ([exn:fail? (lambda (e) (fail-action (exn-message e)))])
     (display-to-file (log->text (log-snapshot app-logs #:limit 100000)) path
                      #:mode 'text #:exists 'replace)
     (ok-action)))
 
 (define-rpc (conf-preview : String)
+  (domain:conf-preview))
+
+(define (domain:conf-preview)
   (params->conf (current-engine-params) #:role (role-name (sup-status app-supervisor))))
 
 (define-rpc (presets : (List PresetEntry))
+  (domain:presets))
+
+(define (domain:presets)
   (for/list ([n (in-list (preset-names))])
     (define p (preset-load n))
     (if p
@@ -760,6 +835,9 @@
         (PresetEntry n "listener" (void) (void)))))
 
 (define-rpc (preset-save-rpc [name : String] [role : String] [iface : String] : ActionResult)
+  (domain:preset-save-rpc name role iface))
+
+(define (domain:preset-save-rpc name role iface)
   (cond
     [(= (string-length name) 0) (fail-action "preset name must not be empty")]
     [else
@@ -769,6 +847,9 @@
      (ok-action)]))
 
 (define-rpc (preset-apply-rpc [name : String] : ActionResult)
+  (domain:preset-apply-rpc name))
+
+(define (domain:preset-apply-rpc name)
   (define p (preset-load name))
   (cond
     [(not p) (fail-action "preset does not exist")]
@@ -780,24 +861,42 @@
                                             #:role (hash-ref p 'role))))]))
 
 (define-rpc (preset-delete-rpc [name : String] : ActionResult)
+  (domain:preset-delete-rpc name))
+
+(define (domain:preset-delete-rpc name)
   (ok-action (preset-delete name)))
 
 (define-rpc (license-status : GateInfo)
+  (domain:license-status))
+
+(define (domain:license-status)
   (gate-info->record (gate-info)))
 
 (define-rpc (license-trial-start : GateInfo)
+  (domain:license-trial-start))
+
+(define (domain:license-trial-start)
   (gate-trial-start!)
   (gate-info->record (gate-info)))
 
 (define-rpc (license-activate [path : String] : ActionResult)
+  (domain:license-activate path))
+
+(define (domain:license-activate path)
   (define-values (ok? msg) (gate-activate! path))
   (if ok? (ok-action msg) (fail-action msg)))
 
 (define-rpc (license-deactivate : GateInfo)
+  (domain:license-deactivate))
+
+(define (domain:license-deactivate)
   (gate-deactivate!)
   (gate-info->record (gate-info)))
 
 (define-rpc (set-settings [language : String] [offset_warn_us : Int64] : ActionResult)
+  (domain:set-settings language offset_warn_us))
+
+(define (domain:set-settings language offset_warn_us)
   (let ((applied ""))
     (when (> (string-length language) 0)
       (settings-set! 'language language)
@@ -809,6 +908,9 @@
     (ok-action applied)))
 
 (define-rpc (diagnostics-export [path : String] [iface : String] [role : String] [reference : String] : ActionResult)
+  (domain:diagnostics-export path iface role reference))
+
+(define (domain:diagnostics-export path iface role reference)
   (with-handlers ([exn:fail? (lambda (e) (fail-action (exn-message e)))])
     (define nics (detect-interfaces))
     (define qualification
@@ -837,6 +939,9 @@
 ;; The engineering report is the paid evidence surface (PRICING.md's paid
 ;; scope); raw data access around it stays free.
 (define-rpc (report-export [path : String] [iface : String] [role : String] [reference : String] : ActionResult)
+  (domain:report-export path iface role reference))
+
+(define (domain:report-export path iface role reference)
   (cond
     [(not (eq? (gate-check 'report) #t)) (deny-pro (gate-check 'report))]
     [else
@@ -901,6 +1006,9 @@
              [clock_class : (Optional Int64)]
              [ifaces : (List String)]
              : ActionResult)
+  (domain:params-merge domain priority1 priority2 log_announce_interval log_sync_interval network_transport delay_mechanism transport_specific ptp_dst_mac p2p_dst_mac gm_capable slave_only assume_two_step path_trace_enabled follow_up_info clock_class ifaces))
+
+(define (domain:params-merge domain priority1 priority2 log_announce_interval log_sync_interval network_transport delay_mechanism transport_specific ptp_dst_mac p2p_dst_mac gm_capable slave_only assume_two_step path_trace_enabled follow_up_info clock_class ifaces)
   ;; Optionals are the typed replacement for the endpoint's old -999/""
   ;; sentinels: an absent field must never reach update-params-from-json,
   ;; or the untouched advanced fields corrupt the conf preview.
@@ -938,6 +1046,9 @@
                                            #:ifaces preview-ifaces)))))
 
 (define-rpc (doctor-report : DoctorReport)
+  (domain:doctor-report))
+
+(define (domain:doctor-report)
   (define report (collect-doctor-report app-version))
   (define json-out (open-output-string))
   (write-json report json-out)
@@ -948,6 +1059,9 @@
 ;; Never raises: a network or verification failure is the "error" status
 ;; with the message — a headless check must not take the host down.
 (define-rpc (check-updates : UpdateCheck)
+  (domain:check-updates))
+
+(define (domain:check-updates)
   (with-handlers
       ([exn:fail?
         (lambda (e)
@@ -972,6 +1086,9 @@
 ;; through update-state. Never raises: failures land on the flow's failed
 ;; phase and surface through the next update-state poll.
 (define-rpc (start-download : UpdateState)
+  (domain:start-download))
+
+(define (domain:start-download)
   (with-handlers
       ([exn:fail?
         (lambda (e) (flow-set! 'failed #:error (exn-message e)))])
@@ -992,6 +1109,9 @@
 ;; Applies what is staged, per install shape (deb: pkexec with the
 ;; operator's consent; tarball: in-place payload swap). Never raises.
 (define-rpc (apply-update : UpdateState)
+  (domain:apply-update))
+
+(define (domain:apply-update)
   (with-handlers
       ([exn:fail?
         (lambda (e) (flow-set! 'failed #:error (exn-message e)))])
@@ -999,6 +1119,9 @@
   (update-state-now))
 
 (define-rpc (update-state : UpdateState)
+  (domain:update-state))
+
+(define (domain:update-state)
   (update-state-now))
 
 (define (update-state-now)
@@ -1015,6 +1138,9 @@
 ;; carry — the exact Racket runtime and the license tier. Nothing here adds
 ;; network or host identifiers (the doctor report omits them by contract).
 (define-rpc (diagnostics-text : String)
+  (domain:diagnostics-text))
+
+(define (domain:diagnostics-text)
   (define report (collect-doctor-report app-version))
   (define host (hash-ref report 'host (hasheq)))
   (define head
