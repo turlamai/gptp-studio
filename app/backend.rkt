@@ -50,6 +50,7 @@
          "../racket/support/wireshark.rkt")
 
 (provide start
+         domain:monitor-snapshot-json
          domain:bootstrap
          domain:list-nics
          domain:qualify
@@ -370,6 +371,21 @@
             (any->wire (hash-ref info 'detail (void)))))
 
 (define (current-engine-status) (sup-status->record (sup-status app-supervisor)))
+
+;; Stable read-only JSON projection: absent measurements remain null and
+;; genuine zero values retain their meaning. No engine start is implied.
+(define (domain:monitor-snapshot-json)
+  (define s (sup-status app-supervisor))
+  (define capture (cm-status app-capture))
+  (define (measurement key)
+    (define v (hash-ref s key #f))
+    (if (and (real? v) (rational? v)) v 'null))
+  (hasheq 'mode (symbol->string* (hash-ref s 'mode "idle"))
+          'role (symbol->string* (hash-ref s 'role "listener"))
+          'offsetNs (measurement 'offset_ns)
+          'delayNs (measurement 'delay_ns)
+          'freqPpb (measurement 'freq_ppb)
+          'captureRunning (and (hash-ref capture 'running #f) #t)))
 
 (define (apply-tier-capacity!)
   (packet-store-set-capacity! app-packets (if (gate-pro?) 50000 2000)))
