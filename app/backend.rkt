@@ -501,7 +501,7 @@
            (unless (null? rows) (publish-domain-event! 'packets-appended packets-appended rows))]
           [(packets-cleared) (publish-domain-event! 'packets-cleared packets-cleared #t)]
           [(alarm)
-           (alarm-event
+           (publish-domain-event! 'alarm-event alarm-event
             (AlarmEvent (symbol->string* (hash-ref data 'kind "offset"))
                         (optional-int (hash-ref data 'value 0))
                         (optional-int (hash-ref data 'threshold 0))
