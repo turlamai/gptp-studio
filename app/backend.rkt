@@ -49,7 +49,57 @@
          "../racket/support/updater.rkt"
          "../racket/support/wireshark.rkt")
 
-(provide start)
+(provide start
+         domain:bootstrap
+         domain:list-nics
+         domain:qualify
+         domain:engine-start
+         domain:engine-stop
+         domain:engine-status-now
+         domain:engine-check-offsets
+         domain:engine-set-reference
+         domain:gm-settings
+         domain:gm-settings-apply
+         domain:simulator-faults
+         domain:capture-start
+         domain:capture-stop
+         domain:capture-status-now
+         domain:packets-page
+         domain:packets-clear
+         domain:pcap-import
+         domain:pcap-export
+         domain:wireshark-launch
+         domain:series-window
+         domain:series-reset
+         domain:logs
+         domain:logs-export
+         domain:conf-preview
+         domain:presets
+         domain:preset-save-rpc
+         domain:preset-apply-rpc
+         domain:preset-delete-rpc
+         domain:license-status
+         domain:license-trial-start
+         domain:license-activate
+         domain:license-deactivate
+         domain:set-settings
+         domain:diagnostics-export
+         domain:report-export
+         domain:params-merge
+         domain:doctor-report
+         domain:check-updates
+         domain:start-download
+         domain:apply-update
+         domain:update-state
+         domain:diagnostics-text
+         current-domain-event-sink)
+
+
+;; Direct host event callback; legacy transport remains the default.
+(define current-domain-event-sink (make-parameter #f))
+(define (publish-domain-event! name legacy data)
+  (define sink (current-domain-event-sink))
+  (if sink (sink name data) (legacy data)))
 
 ;; ---- types ----------------------------------------------------------------
 
@@ -438,9 +488,9 @@
                 (log-add! app-logs 'backend 'error
                           (format "event forward failed for ~a: ~a" name (exn-message e)))))])
         (case name
-          [(state-changed) (engine-state (current-engine-status))]
-          [(capture-state) (capture-state-changed (cm-status->record data))]
-          [(capture-stopped) (capture-state-changed (cm-status->record (cm-status app-capture)))]
+          [(state-changed) (publish-domain-event! 'engine-state engine-state (current-engine-status))]
+          [(capture-state) (publish-domain-event! 'capture-state-changed capture-state-changed (cm-status->record data))]
+          [(capture-stopped) (publish-domain-event! 'capture-state-changed capture-state-changed (cm-status->record (cm-status app-capture)))]
           [(packets)
            ;; The engine emits a bare list of decoded frames (the capture
            ;; manager emits the same shape). hash-ref on a list raised and
@@ -448,8 +498,8 @@
            (define rows
              (for/list ([row (in-list (if (list? data) data (hash-ref data 'packets '())))])
                (packet->record row)))
-           (unless (null? rows) (packets-appended rows))]
-          [(packets-cleared) (packets-cleared #t)]
+           (unless (null? rows) (publish-domain-event! 'packets-appended packets-appended rows))]
+          [(packets-cleared) (publish-domain-event! 'packets-cleared packets-cleared #t)]
           [(alarm)
            (alarm-event
             (AlarmEvent (symbol->string* (hash-ref data 'kind "offset"))
@@ -465,7 +515,7 @@
            (when off (series-push! app-offset-series t off))
            (when delay (series-push! app-delay-series t delay))]
           [(backend-error)
-           (backend-error (symbol->string* (hash-ref data 'message (hash-ref data 'error ""))))]
+           (publish-domain-event! 'backend-error backend-error (symbol->string* (hash-ref data 'message (hash-ref data 'error ""))))]
           [else (void)])))
     (bus-subscribe! app-bus
                     (lambda (name data)
@@ -501,7 +551,7 @@
                                                 (cons "delay" app-delay-series)))])
                        (define batch (series-drain-batch! (cdr pair)))
                        (when (positive? (chart-batch-sample-count batch))
-                         (chart-batch (ChartBatchEnvelope (car pair) batch)))))
+                         (publish-domain-event! 'chart-batch chart-batch (ChartBatchEnvelope (car pair) batch)))))
                    (loop)))))))
 
 ;; ---- RPCs -----------------------------------------------------------------
@@ -726,7 +776,7 @@
 
 (define (domain:packets-clear)
   (packet-store-clear! app-packets)
-  (packets-cleared #t)
+  (publish-domain-event! 'packets-cleared packets-cleared #t)
   #t)
 
 (define-rpc (pcap-import [path : String] : ActionResult)
