@@ -51,6 +51,7 @@
 
 (provide start
          domain:monitor-snapshot-json
+         domain:capture-status-json
          domain:bootstrap
          domain:list-nics
          domain:qualify
@@ -771,6 +772,17 @@
 
 (define-rpc (capture-status-now : CaptureStatus)
   (domain:capture-status-now))
+
+;; Read-only capture metadata; missing values are JSON null, not fabricated.
+(define (domain:capture-status-json)
+  (define s (cm-status app-capture))
+  (define (field key)
+    (define v (hash-ref s key #f))
+    (if v (symbol->string* v) 'null))
+  (hasheq 'running (and (hash-ref s 'running #f) #t)
+          'iface (field 'iface)
+          'timestampSource (field 'timestamp_source)
+          'timestampPrecision (field 'timestamp_precision)))
 
 (define (domain:capture-status-now)
   (cm-status->record (cm-status app-capture)))

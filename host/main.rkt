@@ -9,7 +9,9 @@
   [(POST "api/health" #:returns GValue)
    (health) (hasheq 'ok #t 'carrier "glaze")]
   [(POST "api/monitor/snapshot" #:returns GValue)
-   (snapshot) (domain:monitor-snapshot-json)])
+   (snapshot) (domain:monitor-snapshot-json)]
+  [(POST "api/capture/status" #:returns GValue)
+   (captureStatus) (domain:capture-status-json)])
 (define-runtime-path public-dir "web")
 (module+ main
   (define-values (_kind stop)
