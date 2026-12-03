@@ -11,7 +11,10 @@
   [(POST "api/monitor/snapshot" #:returns GValue)
    (snapshot) (domain:monitor-snapshot-json)]
   [(POST "api/capture/status" #:returns GValue)
-   (captureStatus) (domain:capture-status-json)])
+   (captureStatus) (domain:capture-status-json)]
+  [(POST "api/monitor/series" #:returns GValue)
+   (seriesWindow [seriesId GString] [limit GInt64])
+   (domain:series-window-json seriesId limit)])
 (define-runtime-path public-dir "web")
 (module+ main
   (define-values (_kind stop)
