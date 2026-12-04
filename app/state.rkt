@@ -17,6 +17,7 @@
 
 (provide app-wv-box
          app-bus
+         start-series-ingestion!
          app-logs
          app-offset-series
          app-delay-series
@@ -56,6 +57,26 @@
 (define app-capture (make-capture-manager #:bus app-bus
                                           #:logs app-logs
                                           #:packets app-packets))
+
+;; One semantic subscriber per process, independent of desktop transport.
+(define series-ingestion-lock (make-semaphore 1))
+(define series-ingestion-started? #f)
+(define (start-series-ingestion!)
+  (call-with-semaphore
+   series-ingestion-lock
+   (lambda ()
+     (unless series-ingestion-started?
+       (bus:bus-subscribe!
+        app-bus
+        (lambda (name data)
+          (when (eq? name 'series)
+            (define t (hash-ref data 't 0))
+            (define off (hash-ref data 'offset_ns #f))
+            (define delay (hash-ref data 'delay_ns #f))
+            (when off (series-push! app-offset-series t off))
+            (when delay (series-push! app-delay-series t delay)))))
+       (set! series-ingestion-started? #t))))
+  (void))
 
 ;; ---- directories ---------------------------------------------------------------
 
