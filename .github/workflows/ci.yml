@@ -76,6 +76,11 @@ jobs:
             liblz4-dev \
             file
 
+      # The embeddable runtime is minimal; install test tooling explicitly,
+      # independently of either desktop framework.
+      - name: Install standalone Racket test tooling
+        run: raco pkg install --auto --no-docs --skip-installed compiler-lib rackunit-lib
+
       - name: Verify standalone time-series storage before desktop packages
         run: |
           raco make racket/data/series.rkt
