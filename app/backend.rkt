@@ -1238,7 +1238,6 @@
   ;; once from the single source (app/state.rkt, checked by
   ;; scripts/check-release-version.sh)
   (update-current-version app-version)
-  (start-series-ingestion!)
   (forward-engine-events!)
   ;; The batch ticker deliberately starts from the bootstrap RPC, not here:
   ;; its thread must be created on the connection thread to inherit rivet's
