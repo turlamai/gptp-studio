@@ -3,7 +3,8 @@
 ;; Initial read-only Glaze monitor. Real engine/capture actions are not
 ;; exposed until the qualification and explicit control surfaces migrate.
 (require glaze/app glaze/api glaze/api-macros glaze/types
-         racket/runtime-path "../app/backend.rkt")
+         racket/runtime-path "../app/backend.rkt"
+         (only-in "../app/state.rkt" start-series-ingestion!))
 (provide api)
 (define-api-routes api
   [(POST "api/health" #:returns GValue)
@@ -17,6 +18,7 @@
    (domain:series-window-json seriesId limit)])
 (define-runtime-path public-dir "web")
 (module+ main
+  (start-series-ingestion!)
   (define-values (_kind stop)
     (run-app #:public-dir public-dir #:api api
              #:transport 'http #:api-token #t
