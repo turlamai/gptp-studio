@@ -524,14 +524,6 @@
                         (optional-int (hash-ref data 'value 0))
                         (optional-int (hash-ref data 'threshold 0))
                         (symbol->string* (hash-ref data 'message ""))))]
-          [(series)
-           ;; The real-engine monitor path pushes curves through the bus;
-           ;; route both engine paths through the chart rings.
-           (define t (hash-ref data 't 0))
-           (define off (hash-ref data 'offset_ns #f))
-           (define delay (hash-ref data 'delay_ns #f))
-           (when off (series-push! app-offset-series t off))
-           (when delay (series-push! app-delay-series t delay))]
           [(backend-error)
            (publish-domain-event! 'backend-error backend-error (symbol->string* (hash-ref data 'message (hash-ref data 'error ""))))]
           [else (void)])))
@@ -1286,6 +1278,7 @@
   ;; once from the single source (app/state.rkt, checked by
   ;; scripts/check-release-version.sh)
   (update-current-version app-version)
+  (start-series-ingestion!)
   (forward-engine-events!)
   ;; The batch ticker deliberately starts from the bootstrap RPC, not here:
   ;; its thread must be created on the connection thread to inherit rivet's
