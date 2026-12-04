@@ -1,6 +1,6 @@
 #lang racket/base
 
-;; Initial read-only Glaze monitor. Real engine/capture actions are not
+;; Glaze monitor with explicit simulator control. Real engine/capture actions are not
 ;; exposed until the qualification and explicit control surfaces migrate.
 (require glaze/app glaze/api glaze/api-macros glaze/types
          racket/runtime-path "../app/monitor-domain.rkt")
@@ -14,7 +14,11 @@
    (captureStatus) (domain:capture-status-json)]
   [(POST "api/monitor/series" #:returns GValue)
    (seriesWindow [seriesId GString] [limit GInt64])
-   (domain:series-window-json seriesId limit)])
+   (domain:series-window-json seriesId limit)]
+  [(POST "api/simulator/start" #:returns GValue)
+   (startSimulator [role GString]) (domain:simulator-start role)]
+  [(POST "api/simulator/stop" #:returns GValue)
+   (stopSimulator) (domain:simulator-stop)])
 (define-runtime-path public-dir "web")
 (module+ main
   (define-values (_kind stop)
@@ -22,4 +26,4 @@
              #:transport 'http #:api-token #t
              #:app-id "gptp-studio" #:title "gPTP Studio"
              #:width 1280 #:height 850))
-  (stop))
+  (dynamic-wind void stop (lambda () (domain:simulator-stop))))
