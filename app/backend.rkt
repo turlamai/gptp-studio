@@ -483,12 +483,8 @@
 (define forwarder-installed? (box #f))
 
 (define (series-window-batch s series-id)
-  (define chart (series-chart s))
-  (SeriesWindow series-id
-                (chart-series-appended chart)
-                (chart-batch-encode
-                 (for/list ([sample (in-list (chart-series-window chart))]) sample)
-                 0)))
+  (define-values (samples watermark) (series-window-state s))
+  (SeriesWindow series-id watermark (chart-batch-encode samples 0)))
 
 (define (forward-engine-events!)
   (unless (unbox forwarder-installed?)
@@ -559,7 +555,8 @@
                                        (format "chart batch ticker stopped: ~a" (exn-message e)))))])
                      (for ([pair (in-list (list (cons "offset" app-offset-series)
                                                 (cons "delay" app-delay-series)))])
-                       (define batch (series-drain-batch! (cdr pair)))
+                       (define-values (samples first) (series-drain-samples! (cdr pair)))
+                       (define batch (chart-batch-encode samples first))
                        (when (positive? (chart-batch-sample-count batch))
                          (publish-domain-event! 'chart-batch chart-batch (ChartBatchEnvelope (car pair) batch)))))
                    (loop)))))))
