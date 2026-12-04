@@ -16,7 +16,7 @@
   (define (measurement key)
     (define v (hash-ref s key #f))
     (if (and (real? v) (rational? v)) v 'null))
-  (hasheq 'mode (symbol->string* (hash-ref s 'mode "idle"))
+  (hasheq 'mode (symbol->string* (or (hash-ref s 'mode #f) "idle"))
           'role (symbol->string* (hash-ref s 'role "listener"))
           'offsetNs (measurement 'offset_ns)
           'delayNs (measurement 'delay_ns)
