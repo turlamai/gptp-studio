@@ -1,83 +1,79 @@
 #lang racket/base
 
-;; Time-series ring buffer for the live offset / delay curves.
-;;
-;; Storage is rivet/chart's chart-series — the same ring, monotonic
-;; enforcement, and binary batch drain the native chart widgets consume —
-;; so the engine pump, the windowed RPC pull, and the batch event all read
-;; one buffer instead of copying between two.
-;;
-;; Producers push domain timestamps (sim-time seconds or wall-clock ms
-;; depending on the engine mode). The adapter stamps wall-clock ns and
-;; keeps it strictly increasing (ties and restarts advance by 1 ns), which
-;; preserves arrival order — the property every consumer relies on. Values
-;; are floored to exact integers; offsets are nanosecond-domain integers
-;; by construction.
+;; Host-independent bounded time series. Absolute indices survive eviction;
+;; only an explicit reset starts a new index space.
+(provide make-series series-push! series-snapshot series-length
+         series-clear! series-last series-watermark
+         series-window-state series-drain-samples!)
 
-(require racket/list
-         rivet/chart)
+(struct series (ring head size appended drained lock) #:mutable)
 
-(provide make-series
-         series-push!
-         series-snapshot
-         series-length
-         series-clear!
-         series-last
-         series-chart
-         series-drain-batch!
-         series-watermark)
-
-(struct series (chart) #:transparent)
-
-;; (make-series 21600) — capacity ~45 min at 8 Hz
 (define (make-series [cap 21600])
-  (series (make-chart-series "series" #:capacity cap)))
+  (unless (and (exact-positive-integer? cap) (<= cap (expt 2 24)))
+    (raise-argument-error 'make-series "positive integer <= 2^24" cap))
+  (series (make-vector cap #f) 0 0 0 0 (make-semaphore 1)))
 
-(define (wall-ns) (inexact->exact (floor (* (current-inexact-milliseconds) 1000000))))
+(define (locked s thunk)
+  (call-with-semaphore (series-lock s) thunk))
+(define (capacity s) (vector-length (series-ring s)))
+(define (sample-at s offset)
+  (vector-ref (series-ring s) (modulo (+ (series-head s) offset) (capacity s))))
+(define (latest s)
+  (and (positive? (series-size s)) (sample-at s (sub1 (series-size s)))))
+(define (series-last s) (locked s (lambda () (latest s))))
+(define (series-length s) (locked s (lambda () (series-size s))))
+(define (series-watermark s) (locked s (lambda () (series-appended s))))
 
-(define (series-push! s t v)
-  (define cs (series-chart s))
-  (define last-sample (chart-series-latest cs))
-  (define base (wall-ns))
-  (define ts
-    (if (and last-sample (<= base (car last-sample)))
-        (add1 (car last-sample))
-        base))
-  (chart-series-append! cs (list (cons ts (value->exact v)))))
+(define (series-push! s _t v)
+  (unless (real? v) (raise-argument-error 'series-push! "real?" v))
+  (define value (inexact->exact (floor v)))
+  (locked s
+    (lambda ()
+      (define base (inexact->exact (floor (* (current-inexact-milliseconds) 1000000))))
+      (define last (latest s))
+      (define ts (if last (max base (add1 (car last))) base))
+      (unless (and (<= 0 ts (sub1 (expt 2 63)))
+                   (<= (- (expt 2 63)) value (sub1 (expt 2 63)))
+                   (< (series-appended s) (sub1 (expt 2 64))))
+        (raise-arguments-error 'series-push! "sample or index outside supported range"))
+      (define pos (modulo (+ (series-head s) (series-size s)) (capacity s)))
+      (vector-set! (series-ring s) pos (cons ts value))
+      (if (= (series-size s) (capacity s))
+          (set-series-head! s (modulo (add1 (series-head s)) (capacity s)))
+          (set-series-size! s (add1 (series-size s))))
+      (set-series-appended! s (add1 (series-appended s)))
+      (void))))
 
-(define (value->exact v)
-  (cond
-    [(exact-integer? v) v]
-    [(real? v) (inexact->exact (floor v))]
-    [else (raise-argument-error 'series-push! "real?" v)]))
+(define (series-window-state s)
+  (locked s (lambda ()
+    (values (for/list ([i (in-range (series-size s))]) (sample-at s i))
+            (series-appended s)))))
 
-;; Chronological snapshot: list of (cons timestamp value), oldest first.
-;; `max-points` downsamples by stride when the caller wants fewer points.
 (define (series-snapshot s [max-points #f])
-  (define all (chart-series-window (series-chart s)))
-  (cond
-    [(not max-points) all]
-    [(<= (length all) max-points) all]
-    [else
-     (define n (length all))
-     (define stride (inexact->exact (ceiling (/ n max-points))))
-     (for/list ([sample (in-list all)]
-                [index (in-naturals)]
-                #:when (zero? (modulo index stride)))
-       sample)]))
-
-(define (series-length s)
-  (chart-series-count (series-chart s)))
+  (when max-points
+    (unless (exact-positive-integer? max-points)
+      (raise-argument-error 'series-snapshot "exact-positive-integer?" max-points)))
+  (define-values (all _) (series-window-state s))
+  (define stride (if max-points (max 1 (ceiling (/ (length all) max-points))) 1))
+  (for/list ([p (in-list all)] [i (in-naturals)] #:when (zero? (modulo i stride))) p))
 
 (define (series-clear! s)
-  (chart-series-reset! (series-chart s)))
+  (locked s (lambda ()
+    (vector-fill! (series-ring s) #f)
+    (set-series-head! s 0)
+    (set-series-size! s 0)
+    (set-series-appended! s 0)
+    (set-series-drained! s 0)
+    (void))))
 
-(define (series-last s)
-  (chart-series-latest (series-chart s)))
-
-;; The rivet data-plane extras the backend ticker uses directly.
-(define (series-drain-batch! s)
-  (chart-series-drain-batch! (series-chart s)))
-
-(define (series-watermark s)
-  (chart-series-appended (series-chart s)))
+;; Return plain samples and the first absolute index atomically. Encoding
+;; belongs to the transport adapter, not this store.
+(define (series-drain-samples! s)
+  (locked s (lambda ()
+    (define end (series-appended s))
+    (define oldest (- end (series-size s)))
+    (define first (max oldest (series-drained s)))
+    (define samples
+      (for/list ([i (in-range first end)]) (sample-at s (- i oldest))))
+    (set-series-drained! s end)
+    (values samples first))))
