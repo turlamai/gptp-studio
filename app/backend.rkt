@@ -72,6 +72,7 @@
          domain:pcap-export
          domain:wireshark-launch
          domain:series-window
+         domain:series-window-json
          domain:series-reset
          domain:logs
          domain:logs-export
@@ -859,6 +860,23 @@
 
 (define-rpc (series-window [series-id : String] : SeriesWindow)
   (domain:series-window series-id))
+
+;; Decimal timestamp strings preserve nanosecond precision across JavaScript.
+;; Reading a window does not drain the legacy chart event stream.
+(define (domain:series-window-json series-id limit)
+  (unless (and (exact-integer? limit) (<= 1 limit 5000))
+    (raise-argument-error 'series-window-json "integer in 1..5000" limit))
+  (define s
+    (cond [(string=? series-id "offset") app-offset-series]
+          [(string=? series-id "delay") app-delay-series]
+          [else (raise-arguments-error 'series-window-json "unknown series" "series" series-id)]))
+  (hasheq 'series series-id
+          'timestampUnit "ns"
+          'valueUnit "ns"
+          'points
+          (for/list ([p (in-list (series-snapshot s limit))])
+            (hasheq 'timestampNs (number->string (car p))
+                    'valueNs (cdr p)))))
 
 (define (domain:series-window series-id)
   (cond
