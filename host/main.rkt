@@ -3,7 +3,7 @@
 ;; Initial read-only Glaze monitor. Real engine/capture actions are not
 ;; exposed until the qualification and explicit control surfaces migrate.
 (require glaze/app glaze/api glaze/api-macros glaze/types
-         racket/runtime-path "../app/backend.rkt"
+         racket/runtime-path "../app/monitor-domain.rkt"
          (only-in "../app/state.rkt" start-series-ingestion!))
 (provide api)
 (define-api-routes api
