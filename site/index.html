@@ -107,13 +107,14 @@
 
         <!-- Workflow illustration -->
         <section class="kit-section kit-section--alt" id="visual-showcase" aria-label="Product workflow">
-            <div class="vs-wrap">
+            <div class="kit-container kit-story product-story">
                 <div class="vs-intro">
-                    <span class="vs-label" data-i18n="vs.kicker">调试工作流</span>
-                    <h2 data-i18n="vs.title">从网卡资格检查到同步异常分析。</h2>
-                    <p class="vs-lead" data-i18n="vs.lead">先以模拟器熟悉流程，再选择已验证的硬件与权限路径。时间戳分辨率、实际时间戳来源与测量精度是不同概念。</p>
+                    <span class="kit-kicker" data-i18n="vs.kicker">调试工作流</span>
+                    <h2 class="kit-h2" data-i18n="vs.title">从网卡资格检查到同步异常分析。</h2>
+                    <p class="kit-lead" data-i18n="vs.lead">先以模拟器熟悉流程，再选择已验证的硬件与权限路径。时间戳分辨率、实际时间戳来源与测量精度是不同概念。</p>
                 </div>
-                <div class="vs-frame">
+                <figure class="kit-showcase">
+                    <div class="kit-showcase-media">
                     <div class="vs-art">
                         <div class="vs-mini-board">
                             <div class="vs-mini-title">SOURCE · INPUT</div>
@@ -133,8 +134,9 @@
                         <div class="vs-step"><span class="vs-glyph" aria-hidden="true">⇄</span><b data-i18n="vs.s2t">配置同步</b><small data-i18n="vs.s2b">选择角色和参数</small></div>
                         <div class="vs-step"><span class="vs-glyph" aria-hidden="true">⌁</span><b data-i18n="vs.s3t">核对证据</b><small data-i18n="vs.s3b">区分模拟与硬件验证</small></div>
                     </div>
-                    <p class="vs-caption" data-i18n="vs.caption">架构与工作流程概念图，非软件截图；具体能力以已验收版本为准。</p>
-                </div>
+                    </div>
+                    <figcaption data-i18n="vs.caption">架构与工作流程概念图，非软件截图；具体能力以已验收版本为准。</figcaption>
+                </figure>
             </div>
         </section>
 
@@ -313,7 +315,7 @@ chmod +x "gptp-studio-${VERSION}-linux-x86_64.AppImage"
             </div>
             <div class="kit-footer-bottom">
                 <span>© 2026 TurLamAI</span>
-                <span class="kit-mono">site-kit v1.0.2</span>
+                <span class="kit-mono">site-kit v1.1.0</span>
             </div>
         </div>
     </footer>
