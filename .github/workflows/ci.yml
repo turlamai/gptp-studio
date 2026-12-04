@@ -76,6 +76,11 @@ jobs:
             liblz4-dev \
             file
 
+      - name: Verify standalone time-series storage before desktop packages
+        run: |
+          raco make racket/data/series.rkt
+          raco test tests/standalone-series-test.rkt
+
       - name: Install Rivet (released package)
         run: raco pkg install --auto --no-docs --ignore-checksums 'https://github.com/turlamai/rivet.git#0db8b76396f70dde6d0a9c7935a0bd91d8c066f3'
 
