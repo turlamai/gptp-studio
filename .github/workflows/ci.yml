@@ -76,6 +76,16 @@ jobs:
             liblz4-dev \
             file
 
+      # The embeddable runtime is minimal; install test tooling explicitly,
+      # independently of either desktop framework.
+      - name: Install standalone Racket test tooling
+        run: raco pkg install --auto --no-docs --skip-installed compiler-lib rackunit-lib
+
+      - name: Verify standalone time-series storage before desktop packages
+        run: |
+          raco make racket/data/series.rkt
+          raco test tests/standalone-series-test.rkt
+
       - name: Install Rivet (released package)
         run: raco pkg install --auto --no-docs --ignore-checksums 'https://github.com/turlamai/rivet.git#0db8b76396f70dde6d0a9c7935a0bd91d8c066f3'
 
