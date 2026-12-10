@@ -5,6 +5,8 @@
 (require glaze/app glaze/api glaze/api-macros glaze/types
          racket/runtime-path "../app/monitor-domain.rkt")
 (provide api)
+;; Workers must outlive the HTTP request custodian that starts them.
+(define host-custodian (current-custodian))
 (define-api-routes api
   [(POST "api/health" #:returns GValue)
    (health) (hasheq 'ok #t 'carrier "glaze")]
@@ -16,7 +18,8 @@
    (seriesWindow [seriesId GString] [limit GInt64])
    (domain:series-window-json seriesId limit)]
   [(POST "api/simulator/start" #:returns GValue)
-   (startSimulator [role GString]) (domain:simulator-start role)]
+   (startSimulator [role GString]) (parameterize ([current-custodian host-custodian])
+     (domain:simulator-start role))]
   [(POST "api/simulator/stop" #:returns GValue)
    (stopSimulator) (domain:simulator-stop)])
 (define-runtime-path public-dir "web")
